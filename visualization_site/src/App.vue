@@ -4,29 +4,14 @@ import { studyCases, type ParameterKey, type ParameterSet } from './data/studyCa
 
 const parameterKeys: ParameterKey[] = ['A', 'B', 'C', 'D']
 
-const stageLabels = [
-  { key: 'forceDiagram', label: 'Force Diagram' },
-  { key: 'formDiagram', label: 'Form Diagram' },
-  { key: 'form', label: 'Form' },
-  { key: 'stressContour', label: 'Abaqus Stress Contour' },
-] as const
-
 const parameterDescriptions: Record<ParameterKey, string> = {
   A: 'Topology family',
-  B: 'Boundary restraint',
-  C: 'Target force level',
-  D: 'Load eccentricity',
+  B: 'Boundary angle',
+  C: 'Form-finding class',
+  D: 'Load case',
 }
 
-const parameterOptions = computed(() =>
-  parameterKeys.reduce(
-    (options, key) => {
-      options[key] = [...new Set(studyCases.map((studyCase) => studyCase.parameters[key]))].sort()
-      return options
-    },
-    {} as Record<ParameterKey, string[]>,
-  ),
-)
+const sortNumeric = (values: string[]) => values.sort((left, right) => Number(left) - Number(right))
 
 const selectedParameters = reactive<ParameterSet>({
   A: studyCases[0].parameters.A,
@@ -41,11 +26,32 @@ const activeCase = computed(() =>
   ),
 )
 
+const parameterOptions = computed(() =>
+  parameterKeys.reduce(
+    (options, key) => {
+      const compatibleCases = studyCases.filter((studyCase) =>
+        parameterKeys.every(
+          (candidateKey) =>
+            candidateKey === key ||
+            studyCase.parameters[candidateKey] === selectedParameters[candidateKey],
+        ),
+      )
+      options[key] = sortNumeric([
+        ...new Set(compatibleCases.map((studyCase) => studyCase.parameters[key])),
+      ])
+      return options
+    },
+    {} as Record<ParameterKey, string[]>,
+  ),
+)
+
 const availableCaseCount = computed(() => studyCases.length)
 
 const selectedParameterLabel = computed(() =>
   parameterKeys.map((key) => `${key}=${selectedParameters[key]}`).join(', '),
 )
+
+const assetUrl = (path: string) => `${import.meta.env.BASE_URL}${path}`
 </script>
 
 <template>
@@ -69,11 +75,11 @@ const selectedParameterLabel = computed(() =>
         </div>
         <div>
           <dt>Visible cases</dt>
-          <dd>{{ availableCaseCount }} sample mappings</dd>
+          <dd>{{ availableCaseCount }} complete mappings</dd>
         </div>
         <div>
           <dt>Data source</dt>
-          <dd>Typed local manifest</dd>
+          <dd>Local PNG and CSV records</dd>
         </div>
       </dl>
     </header>
@@ -106,7 +112,7 @@ const selectedParameterLabel = computed(() =>
         <p>
           {{
             activeCase?.rationale ??
-            'The selected parameter combination is not present in the current sample manifest. Add a matching record to connect this combination with diagrams and table data.'
+            'The selected parameter combination is not present in the complete local data set.'
           }}
         </p>
       </div>
@@ -129,15 +135,40 @@ const selectedParameterLabel = computed(() =>
         </div>
 
         <div class="stage-grid">
-          <article v-for="stage in stageLabels" :key="stage.key" class="stage-card">
-            <div class="stage-image-frame">
+          <article class="stage-card stage-card-wide">
+            <div class="stage-image-frame diagram-pair-frame">
               <img
-                :src="activeCase.diagrams[stage.key]"
-                :alt="`${stage.label} for ${activeCase.id}`"
+                :src="assetUrl(activeCase.diagrams.diagramPair)"
+                :alt="`Force and form diagram pair for ${activeCase.id}`"
+                loading="lazy"
               />
               <span>{{ activeCase.id }}</span>
             </div>
-            <h3>{{ stage.label }}</h3>
+            <h3>Force Diagram → Form Diagram</h3>
+          </article>
+
+          <article class="stage-card">
+            <div class="stage-image-frame form-frame">
+              <img
+                :src="assetUrl(activeCase.diagrams.form)"
+                :alt="`Generated form for ${activeCase.id}`"
+                loading="lazy"
+              />
+              <span>{{ activeCase.id }}</span>
+            </div>
+            <h3>Generated Form</h3>
+          </article>
+
+          <article class="stage-card stage-card-contour">
+            <div class="stage-image-frame contour-frame">
+              <img
+                :src="assetUrl(activeCase.diagrams.stressContour)"
+                :alt="`Abaqus stress contour for ${activeCase.id}`"
+                loading="lazy"
+              />
+              <span>{{ activeCase.id }}</span>
+            </div>
+            <h3>Abaqus Stress Contour</h3>
           </article>
         </div>
       </section>
